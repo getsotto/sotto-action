@@ -15,35 +15,83 @@ values. Secret use stays entirely under your workflow's control via `sotto run -
 
 ## Quick start
 
-Install the merged v1.1 implementation by its full commit SHA:
+### Check installation on pull requests
+
+This workflow uses [Sotto Setup v1.1.0](https://github.com/getsotto/sotto-action/releases/tag/v1.1.0)
+to install the CLI and print its version. It needs no Sotto credentials, so it also works for fork and
+Dependabot pull requests where GitHub normally withholds repository secrets.
 
 ```yaml
-name: CI
+name: Check Sotto
+on: pull_request
+permissions:
+  contents: read
 
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+        with:
+          sotto-version: v0.15.0
+      - run: sotto --version
+```
+
+Set `sotto-version` to an exact published CLI release. New releases never change the
+version your workflow installs.
+
+### Run tests on a trusted push
+
+For an npm project with a lockfile, save this second workflow separately. Protect
+`main` and review the workflow, test code and dependencies before merging. The test
+process can read the credentials it receives.
+
+1. Set the repository variable `SOTTO_SERVER` to `https://getsotto.co.uk` for Sotto
+   Cloud or to the trusted HTTPS URL of your self-hosted server. Use HTTPS from the
+   first request because the CLI sends a bearer credential. Machine mode has no
+   default server on a fresh runner.
+2. In your local Sotto project, run `sotto --env staging token create --name github-ci`
+   for the environment you want to test. Replace `staging` with its name.
+3. Save the credential shown once as the repository secret `SOTTO_TOKEN`. Each
+   machine token grants access to one environment. Pass it only to the step that needs it.
+
+```yaml
+name: Integration tests
 on:
   push:
-  pull_request:
+    branches: [main]
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Install Sotto
-        uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
         with:
-          sotto-version: v0.4.0
-
+          persist-credentials: false
+      - run: npm ci
+      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+        with:
+          sotto-version: v0.15.0
       - name: Run tests with Sotto
-        run: sotto run -- npm test
+        shell: bash
         env:
           SOTTO_SERVER: ${{ vars.SOTTO_SERVER }}
           SOTTO_TOKEN: ${{ secrets.SOTTO_TOKEN }}
+        run: |
+          : "${SOTTO_SERVER:?Set the SOTTO_SERVER repository variable}"
+          : "${SOTTO_TOKEN:?Set the SOTTO_TOKEN repository secret}"
+          if [[ "$SOTTO_SERVER" != https://?* ]]; then
+            echo "Set SOTTO_SERVER to a trusted HTTPS URL" >&2
+            exit 1
+          fi
+          sotto run -- npm test
 ```
 
-Set the repository variable `SOTTO_SERVER` for a self-hosted Sotto server. Leave it unset to use
-the hosted instance. `sotto-version` is **required** and must be an exact release, so a new Sotto
-release can never silently change your CI's behaviour.
+New tokens expire after 90 days by default. When the CLI warns that expiry is near,
+create a replacement, update the GitHub secret, verify the next trusted run and
+revoke the old token by ID. See [machine tokens and CI](https://github.com/getsotto/sotto#machine-tokens-and-ci).
 
 ## Inputs and outputs
 
@@ -55,23 +103,20 @@ release can never silently change your CI's behaviour.
 
 ### Outputs
 
-The inputs and outputs below describe the merged v1.1 implementation used in these examples. A
-mutable ref such as `@v1` may point to an older action until the release workflow moves it.
-
 Give the step an `id` to use the resolved installation details in later steps:
 
 ```yaml
-- uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+- uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
   id: sotto
   with:
-    sotto-version: v0.4.0
+    sotto-version: v0.15.0
 
 - run: echo "installed ${{ steps.sotto.outputs.version }} for ${{ steps.sotto.outputs.target }}"
 ```
 
 | Output | Description | macOS example | Windows example |
 | --- | --- | --- | --- |
-| `version` | Selected release tag | `v0.4.0` | `v0.4.0` |
+| `version` | Selected release tag | `v0.15.0` | `v0.15.0` |
 | `target` | Resolved release target | `aarch64-apple-darwin` | `x86_64-pc-windows-msvc` |
 | `binary-path` | Absolute installed binary path | `/Users/runner/work/_temp/sotto-bin/sotto` | `D:\a\_temp\sotto-bin\sotto.exe` |
 
@@ -80,10 +125,10 @@ Give the step an `id` to use the resolved installation details in later steps:
 If you need to invoke the installed binary by its absolute path (for example, when testing a specific installation or when PATH is not available), use the `binary-path` output through an environment variable:
 
 ```yaml
-- uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+- uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
   id: sotto
   with:
-    sotto-version: v0.4.0
+    sotto-version: v0.15.0
 
 - name: Verify installed binary (Bash)
   shell: bash
@@ -104,38 +149,23 @@ Ordinary consumers can continue using `sotto` through PATH in subsequent steps, 
 
 ## Pinning the action
 
-The action ref and the CLI release are independent. The available ref styles are:
+Choose the action ref independently of the CLI version.
 
-- `@v1` is a mutable major tag. Check its target before use because a major tag can lag the
-  implementation documented here.
-- `@vX.Y.Z` selects an exact numbered action release once that tag has been published.
-- `@<40-character commit SHA>` provides the strongest workflow pinning and cannot move when a tag
-  changes.
+- `@v1` is a mutable major tag that tracks compatible releases.
+- `@v1.1.0` selects the published Sotto Setup v1.1.0 release.
+- A reviewed full commit SHA pins the exact code even if a tag moves.
 
-The examples use the full SHA `543d1af56ac81d1f1511d88c3d269106e8513a28`, which is the merged v1.1
-implementation. For the strongest supply-chain guarantee, use a reviewed full SHA for the action
-and an exact `sotto-version` for the CLI:
+To pin the commit behind v1.1.0, use the following step.
 
 ```yaml
-- uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+- uses: getsotto/sotto-action@e54f962ac722614a38ccf4c2e84bdc14d0c8d8dd # v1.1.0
   with:
-    sotto-version: v0.4.0
+    sotto-version: v0.15.0
 ```
-
-To inspect the current action commit before pinning, resolve it explicitly and fail if GitHub
-returns no ref:
-
-```sh
-action_sha="$(git ls-remote https://github.com/getsotto/sotto-action.git refs/heads/main | awk 'NF { print $1; exit }')"
-test -n "$action_sha" || { echo "error: could not resolve the action commit" >&2; exit 1; }
-printf '%s\n' "$action_sha"
-```
-
-Review the resolved commit before copying it into a workflow. Do not use a short SHA.
 
 ## Security model
 
-The merged v1.1 implementation is deliberately small and fails closed:
+Sotto Setup v1.1.0 fails closed during installation.
 
 - It rejects missing, floating, partial, or prerelease CLI versions before downloading anything.
 - It downloads the selected archive, its checksum manifest, and their Sigstore bundles.
@@ -153,11 +183,16 @@ verification model.
 
 ## Troubleshooting
 
-If installation fails, check the error message below for the likely cause and the next steps.
+### Installation succeeds but the test step fails
+
+Check that `SOTTO_SERVER` is set even for Cloud and that the trusted job has access to
+`SOTTO_TOKEN`. If the server rejects the token, check its expiry and revocation status.
+For pull requests that lack repository secrets, use the [installation check](#check-installation-on-pull-requests).
+Never print the token to diagnose a failure.
 
 ### `sotto-version must be an exact release such as v0.4.0`
 
-The CLI version must be an exact release in `vX.Y.Z` format, such as `v0.4.0`. Passing the format check does not confirm that the release exists.
+The version in this error illustrates the required `vX.Y.Z` format. Passing the format check does not confirm that the release exists.
 
 Check the [Sotto releases](https://github.com/getsotto/sotto/releases) page and use an exact release tag.
 
@@ -212,72 +247,60 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.4.0
+          sotto-version: v0.15.0
       - run: sotto --version
 ```
 
 ### Windows PowerShell
 
 ```yaml
+name: Check Sotto on Windows
+on: pull_request
+permissions:
+  contents: read
+
 jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.4.0
-      - name: Run a command with Sotto
-        shell: pwsh
-        run: sotto run -- powershell -NoProfile -Command "Write-Output 'Sotto is ready'"
-        env:
-          SOTTO_SERVER: ${{ vars.SOTTO_SERVER }}
-          SOTTO_TOKEN: ${{ secrets.SOTTO_TOKEN }}
+          sotto-version: v0.15.0
+      - shell: pwsh
+        run: sotto --version
 ```
 
 ### Reusable workflow
 
-Define the installation once and call it from other workflows:
+To reuse the [trusted test job](#run-tests-on-a-trusted-push), save that workflow as
+`.github/workflows/sotto.yml`. Replace its entire `on` block with the following declaration
+and keep the permissions and job unchanged.
 
 ```yaml
-# .github/workflows/sotto.yml
-name: Sotto
-
 on:
   workflow_call:
-    inputs:
-      sotto-version:
-        required: true
-        type: string
     secrets:
       SOTTO_TOKEN:
         required: true
-
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
-        with:
-          sotto-version: ${{ inputs.sotto-version }}
-      - run: sotto run -- npm test
-        env:
-          SOTTO_SERVER: ${{ vars.SOTTO_SERVER }}
-          SOTTO_TOKEN: ${{ secrets.SOTTO_TOKEN }}
 ```
 
-Call it from a workflow in the same repository and pass only the secret the callee declares:
+Call it from another workflow in the same repository on a protected branch.
+The called job reads the repository variable `SOTTO_SERVER` and receives only the
+Sotto secret declared above.
 
 ```yaml
+name: Run integration tests
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
 jobs:
   ci:
     uses: ./.github/workflows/sotto.yml
-    with:
-      sotto-version: v0.4.0
     secrets:
       SOTTO_TOKEN: ${{ secrets.SOTTO_TOKEN }}
 ```
@@ -285,7 +308,7 @@ jobs:
 ## Versioning
 
 This action is tagged independently of the `sotto` CLI's own version (`v0.1.0`, `v0.2.0`, ...).
-The action ref and `sotto-version: v0.4.0` are two unrelated version numbers. The moving major
+The action ref and `sotto-version: v0.15.0` are two unrelated version numbers. The moving major
 tag is updated only after the exact action release has passed the full test matrix and been
 published by the release workflow. Manually pushing tags bypasses the workflow and is not a
 supported release path. Maintainers should follow [RELEASING.md](RELEASING.md).
