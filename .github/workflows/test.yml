@@ -761,3 +761,17 @@ jobs:
             exit 1
           fi
           check_version binary-path "$OUTPUT_BINARY_PATH"
+
+      - name: Check Sotto on PATH in PowerShell
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $Expected = "sotto $($env:SOTTO_TEST_VERSION.Substring(1))"
+          $Actual = (sotto --version | Out-String).Trim()
+          if ($LASTEXITCODE -ne 0) {
+            throw "PowerShell PATH: sotto --version exited with $LASTEXITCODE"
+          }
+          if ($Actual -cne $Expected) {
+            throw "PowerShell PATH: expected '$Expected', got '$Actual'"
+          }
