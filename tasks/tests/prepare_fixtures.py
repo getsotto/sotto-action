@@ -50,8 +50,12 @@ require_ephemeral_home = true
 def write_project(directory: Path, environment: str, marker: Path, policy: str | None) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     (directory / "sotto.toml").write_text(PROJECT, encoding="utf-8")
+    # Use forward slashes in the embedded marker path. Windows paths contain
+    # backslashes, which are not valid escapes in the TOML basic string that
+    # carries the argument, while Python accepts forward slashes there too.
+    marker_text = marker.as_posix().replace('"', '\\"')
     (directory / "sotto.tasks.toml").write_text(
-        TASK_TEMPLATE.format(environment=environment, marker=str(marker)), encoding="utf-8"
+        TASK_TEMPLATE.format(environment=environment, marker=marker_text), encoding="utf-8"
     )
     if policy is not None:
         (directory / "sotto.policy.toml").write_text(policy, encoding="utf-8")
@@ -71,8 +75,10 @@ def main() -> int:
     # An empty nested directory inside a valid project. Pointing the action at
     # it must fail rather than let CLI discovery walk up to the parent project.
     (root / "project with spaces" / "nested-empty").mkdir(exist_ok=True)
-    print(f"marker={marker}")
-    print(f"root={root}")
+    # Forward-slash paths also keep the outputs usable from the bash steps
+    # that consume them on Windows.
+    print(f"marker={marker.as_posix()}")
+    print(f"root={root.as_posix()}")
     return 0
 
 
