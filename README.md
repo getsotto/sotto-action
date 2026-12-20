@@ -15,35 +15,78 @@ values. Secret use stays entirely under your workflow's control via `sotto run -
 
 ## Quick start
 
-Install [Sotto Setup v1.1.0](https://github.com/getsotto/sotto-action/releases/tag/v1.1.0) in your workflow:
+### Check installation on pull requests
+
+This workflow uses [Sotto Setup v1.1.0](https://github.com/getsotto/sotto-action/releases/tag/v1.1.0)
+to install the CLI and print its version. It needs no Sotto credentials, so it also works for fork and
+Dependabot pull requests where GitHub normally withholds repository secrets.
 
 ```yaml
-name: CI
+name: Check Sotto
+on: pull_request
+permissions:
+  contents: read
 
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+        with:
+          sotto-version: v0.15.0
+      - run: sotto --version
+```
+
+Set `sotto-version` to an exact published CLI release. New releases never change the
+version your workflow installs.
+
+### Run tests on a trusted push
+
+For an npm project with a lockfile, save this second workflow separately. Protect
+`main` and review the workflow, test code and dependencies before merging. The test
+process can read the credentials it receives.
+
+1. Set the repository variable `SOTTO_SERVER` to `https://getsotto.co.uk` for Sotto
+   Cloud or to your self-hosted server URL. Machine mode has no default server on a
+   fresh runner.
+2. In your local Sotto project, run `sotto --env staging token create --name github-ci`
+   for the environment you want to test. Replace `staging` with its name.
+3. Save the credential shown once as the repository secret `SOTTO_TOKEN`. Each
+   machine token grants access to one environment. Pass it only to the step that needs it.
+
+```yaml
+name: Integration tests
 on:
   push:
-  pull_request:
+    branches: [main]
+permissions:
+  contents: read
 
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - name: Install Sotto
-        uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+        with:
+          persist-credentials: false
+      - run: npm ci
+      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
           sotto-version: v0.15.0
-
       - name: Run tests with Sotto
-        run: sotto run -- npm test
+        shell: bash
         env:
           SOTTO_SERVER: ${{ vars.SOTTO_SERVER }}
           SOTTO_TOKEN: ${{ secrets.SOTTO_TOKEN }}
+        run: |
+          : "${SOTTO_SERVER:?Set the SOTTO_SERVER repository variable}"
+          : "${SOTTO_TOKEN:?Set the SOTTO_TOKEN repository secret}"
+          sotto run -- npm test
 ```
 
-Set the repository variable `SOTTO_SERVER` for a self-hosted Sotto server. Leave it unset to use
-the hosted instance. `sotto-version` is **required** and must be an exact release, so a new Sotto
-release can never silently change your CI's behaviour.
+New tokens expire after 90 days by default. When the CLI warns that expiry is near,
+create a replacement, update the GitHub secret, verify the next trusted run and
+revoke the old token by ID. See [machine tokens and CI](https://github.com/getsotto/sotto#machine-tokens-and-ci).
 
 ## Inputs and outputs
 
@@ -135,7 +178,12 @@ verification model.
 
 ## Troubleshooting
 
-If installation fails, check the error message below for the likely cause and the next steps.
+### Installation succeeds but the test step fails
+
+Check that `SOTTO_SERVER` is set even for Cloud and that the trusted job has access to
+`SOTTO_TOKEN`. If the server rejects the token, check its expiry and revocation status.
+For pull requests that lack repository secrets, use the [installation check](#check-installation-on-pull-requests).
+Never print the token to diagnose a failure.
 
 ### `sotto-version must be an exact release such as v0.4.0`
 
@@ -194,7 +242,6 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
           sotto-version: v0.15.0
@@ -204,62 +251,51 @@ jobs:
 ### Windows PowerShell
 
 ```yaml
+name: Check Sotto on Windows
+on: pull_request
+permissions:
+  contents: read
+
 jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
           sotto-version: v0.15.0
-      - name: Run a command with Sotto
-        shell: pwsh
-        run: sotto run -- powershell -NoProfile -Command "Write-Output 'Sotto is ready'"
-        env:
-          SOTTO_SERVER: ${{ vars.SOTTO_SERVER }}
-          SOTTO_TOKEN: ${{ secrets.SOTTO_TOKEN }}
+      - shell: pwsh
+        run: sotto --version
 ```
 
 ### Reusable workflow
 
-Define the installation once and call it from other workflows:
+To reuse the [trusted test job](#run-tests-on-a-trusted-push), save that workflow as
+`.github/workflows/sotto.yml`. Replace its entire `on` block with the following declaration
+and keep the permissions and job unchanged.
 
 ```yaml
-# .github/workflows/sotto.yml
-name: Sotto
-
 on:
   workflow_call:
-    inputs:
-      sotto-version:
-        required: true
-        type: string
     secrets:
       SOTTO_TOKEN:
         required: true
-
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
-        with:
-          sotto-version: ${{ inputs.sotto-version }}
-      - run: sotto run -- npm test
-        env:
-          SOTTO_SERVER: ${{ vars.SOTTO_SERVER }}
-          SOTTO_TOKEN: ${{ secrets.SOTTO_TOKEN }}
 ```
 
-Call it from a workflow in the same repository and pass only the secret the callee declares:
+Call it from another workflow in the same repository on a protected branch.
+The called job reads the repository variable `SOTTO_SERVER` and receives only the
+Sotto secret declared above.
 
 ```yaml
+name: Run integration tests
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
 jobs:
   ci:
     uses: ./.github/workflows/sotto.yml
-    with:
-      sotto-version: v0.15.0
     secrets:
       SOTTO_TOKEN: ${{ secrets.SOTTO_TOKEN }}
 ```
