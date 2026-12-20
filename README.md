@@ -47,8 +47,9 @@ For an npm project with a lockfile, save this second workflow separately. Protec
 process can read the credentials it receives.
 
 1. Set the repository variable `SOTTO_SERVER` to `https://getsotto.co.uk` for Sotto
-   Cloud or to your self-hosted server URL. Machine mode has no default server on a
-   fresh runner.
+   Cloud or to the trusted HTTPS URL of your self-hosted server. Use HTTPS from the
+   first request because the CLI sends a bearer credential. Machine mode has no
+   default server on a fresh runner.
 2. In your local Sotto project, run `sotto --env staging token create --name github-ci`
    for the environment you want to test. Replace `staging` with its name.
 3. Save the credential shown once as the repository secret `SOTTO_TOKEN`. Each
@@ -81,6 +82,10 @@ jobs:
         run: |
           : "${SOTTO_SERVER:?Set the SOTTO_SERVER repository variable}"
           : "${SOTTO_TOKEN:?Set the SOTTO_TOKEN repository secret}"
+          if [[ "$SOTTO_SERVER" != https://?* ]]; then
+            echo "Set SOTTO_SERVER to a trusted HTTPS URL" >&2
+            exit 1
+          fi
           sotto run -- npm test
 ```
 
