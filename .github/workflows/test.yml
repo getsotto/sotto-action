@@ -740,13 +740,24 @@ jobs:
           EXPECTED_TARGET: ${{ matrix.target }}
         run: |
           set -euo pipefail
-          actual="$(sotto --version)"
-          echo "$actual"
           expected="sotto ${SOTTO_TEST_VERSION#v}"
-          if [ "$actual" != "$expected" ]; then
-            echo "expected '$actual' to equal '$expected'" >&2
-            exit 1
-          fi
+          check_version() {
+            local source="$1" binary="$2" actual
+            if ! actual="$("$binary" --version)"; then
+              echo "$source: failed to run '$binary --version'" >&2
+              exit 1
+            fi
+            if [ "$actual" != "$expected" ]; then
+              echo "$source: expected '$expected', got '$actual'" >&2
+              exit 1
+            fi
+          }
+
+          check_version PATH sotto
           test "$OUTPUT_VERSION" = "$SOTTO_TEST_VERSION"
           test "$OUTPUT_TARGET" = "$EXPECTED_TARGET"
-          test -f "$OUTPUT_BINARY_PATH"
+          if [ ! -f "$OUTPUT_BINARY_PATH" ]; then
+            echo "binary-path: file not found at '$OUTPUT_BINARY_PATH'" >&2
+            exit 1
+          fi
+          check_version binary-path "$OUTPUT_BINARY_PATH"
