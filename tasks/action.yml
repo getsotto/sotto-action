@@ -1,0 +1,72 @@
+name: "Sotto Tasks"
+description: "Validate Sotto task declarations and enforce a trusted task policy (no credentials, no task execution)"
+author: "getsotto"
+branding:
+  icon: "check-circle"
+  color: "black"
+
+inputs:
+  binary-path:
+    description: >
+      Absolute path to the Sotto binary installed by the Sotto Setup action, for example its
+      binary-path output. Run Setup first and pass that output here.
+    required: true
+  working-directory:
+    description: >
+      Directory containing the project file (sotto.toml) and task file (sotto.tasks.toml) to
+      check. Must be a path relative to the repository root, or '.', for the repository root.
+      A monorepo project in a subdirectory is checked by naming that subdirectory here.
+    required: false
+    default: "."
+  mode:
+    description: >
+      Either validate, which only checks the declarations are well formed, or policy, which also
+      enforces the trusted policy named by policy-file. There is no fallback from policy to
+      validate.
+    required: false
+    default: "validate"
+  policy-file:
+    description: >
+      Absolute path to the trusted policy file. Required in policy mode and rejected in validate
+      mode. The file must be a regular file outside the proposed checkout, typically retrieved
+      from a protected base SHA into runner temporary storage. A policy inside the pull request
+      itself is not trusted, because the pull request could relax it.
+    required: false
+    default: ""
+
+outputs:
+  task-count:
+    description: "Number of declared tasks, written only after validation and listing agree"
+    value: ${{ steps.check-unix.outputs.task-count || steps.check-windows.outputs.task-count }}
+  violation-count:
+    description: "Number of trusted policy violations, written only after a valid policy evaluation"
+    value: ${{ steps.check-unix.outputs.violation-count || steps.check-windows.outputs.violation-count }}
+
+runs:
+  using: "composite"
+  steps:
+    # Inputs travel through the environment and the script receives them as data. Nothing here
+    # interpolates an input into shell code, so a path with spaces stays a path.
+    - name: Check tasks (Linux/macOS)
+      id: check-unix
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        SOTTO_BINARY_PATH: ${{ inputs.binary-path }}
+        SOTTO_TASK_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        SOTTO_TASK_MODE: ${{ inputs.mode }}
+        SOTTO_TASK_POLICY_FILE: ${{ inputs.policy-file }}
+        SOTTO_CHECKOUT_ROOT: ${{ github.workspace }}
+      run: 'python3 -I "${{ github.action_path }}/check_tasks.py"'
+
+    - name: Check tasks (Windows)
+      id: check-windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        SOTTO_BINARY_PATH: ${{ inputs.binary-path }}
+        SOTTO_TASK_WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        SOTTO_TASK_MODE: ${{ inputs.mode }}
+        SOTTO_TASK_POLICY_FILE: ${{ inputs.policy-file }}
+        SOTTO_CHECKOUT_ROOT: ${{ github.workspace }}
+      run: '& python -I "${{ github.action_path }}\check_tasks.py"'
