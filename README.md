@@ -32,7 +32,7 @@ jobs:
       - name: Install Sotto
         uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.4.0
+          sotto-version: v0.15.0
 
       - name: Run tests with Sotto
         run: sotto run -- npm test
@@ -61,14 +61,14 @@ Give the step an `id` to use the resolved installation details in later steps:
 - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
   id: sotto
   with:
-    sotto-version: v0.4.0
+    sotto-version: v0.15.0
 
 - run: echo "installed ${{ steps.sotto.outputs.version }} for ${{ steps.sotto.outputs.target }}"
 ```
 
 | Output | Description | macOS example | Windows example |
 | --- | --- | --- | --- |
-| `version` | Selected release tag | `v0.4.0` | `v0.4.0` |
+| `version` | Selected release tag | `v0.15.0` | `v0.15.0` |
 | `target` | Resolved release target | `aarch64-apple-darwin` | `x86_64-pc-windows-msvc` |
 | `binary-path` | Absolute installed binary path | `/Users/runner/work/_temp/sotto-bin/sotto` | `D:\a\_temp\sotto-bin\sotto.exe` |
 
@@ -80,7 +80,7 @@ If you need to invoke the installed binary by its absolute path (for example, wh
 - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
   id: sotto
   with:
-    sotto-version: v0.4.0
+    sotto-version: v0.15.0
 
 - name: Verify installed binary (Bash)
   shell: bash
@@ -112,7 +112,7 @@ To pin the commit behind v1.1.0, use the following step.
 ```yaml
 - uses: getsotto/sotto-action@e54f962ac722614a38ccf4c2e84bdc14d0c8d8dd # v1.1.0
   with:
-    sotto-version: v0.4.0
+    sotto-version: v0.15.0
 ```
 
 ## Security model
@@ -139,7 +139,7 @@ If installation fails, check the error message below for the likely cause and th
 
 ### `sotto-version must be an exact release such as v0.4.0`
 
-The CLI version must be an exact release in `vX.Y.Z` format, such as `v0.4.0`. Passing the format check does not confirm that the release exists.
+The version in this error illustrates the required `vX.Y.Z` format. Passing the format check does not confirm that the release exists.
 
 Check the [Sotto releases](https://github.com/getsotto/sotto/releases) page and use an exact release tag.
 
@@ -197,7 +197,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.4.0
+          sotto-version: v0.15.0
       - run: sotto --version
 ```
 
@@ -211,7 +211,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.4.0
+          sotto-version: v0.15.0
       - name: Run a command with Sotto
         shell: pwsh
         run: sotto run -- powershell -NoProfile -Command "Write-Output 'Sotto is ready'"
@@ -259,7 +259,7 @@ jobs:
   ci:
     uses: ./.github/workflows/sotto.yml
     with:
-      sotto-version: v0.4.0
+      sotto-version: v0.15.0
     secrets:
       SOTTO_TOKEN: ${{ secrets.SOTTO_TOKEN }}
 ```
@@ -267,7 +267,7 @@ jobs:
 ## Versioning
 
 This action is tagged independently of the `sotto` CLI's own version (`v0.1.0`, `v0.2.0`, ...).
-The action ref and `sotto-version: v0.4.0` are two unrelated version numbers. The moving major
+The action ref and `sotto-version: v0.15.0` are two unrelated version numbers. The moving major
 tag is updated only after the exact action release has passed the full test matrix and been
 published by the release workflow. Manually pushing tags bypasses the workflow and is not a
 supported release path. Maintainers should follow [RELEASING.md](RELEASING.md).
