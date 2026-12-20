@@ -775,3 +775,162 @@ jobs:
           if ($Actual -cne $Expected) {
             throw "PowerShell PATH: expected '$Expected', got '$Actual'"
           }
+
+  # Exercises the tasks companion action end to end with the real published CLI. The fixtures
+  # live under runner temporary storage, outside the checkout, because a trusted policy inside
+  # the proposed checkout would prove nothing. prepare_fixtures.py writes a good project in a
+  # path with spaces and a forbidden project carrying a relaxed in-tree policy.
+  check-tasks:
+    name: check-tasks (${{ matrix.runner }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-gnu
+          - runner: macos-latest
+            target: aarch64-apple-darwin
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
+          - runner: windows-latest
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - id: sotto
+        name: Install sotto
+        uses: ./
+        with:
+          sotto-version: ${{ env.SOTTO_TEST_VERSION }}
+
+      - name: Run checker unit tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          if command -v python3 >/dev/null 2>&1; then
+            python3 tasks/tests/test_check_tasks.py
+          else
+            python tasks/tests/test_check_tasks.py
+          fi
+
+      - name: Prepare fixtures and trusted policy
+        id: fixtures
+        shell: bash
+        env:
+          TASK_FIXTURE_ROOT: ${{ runner.temp }}/sotto-tasks-fixtures
+        run: |
+          set -euo pipefail
+          if command -v python3 >/dev/null 2>&1; then
+            python3 -I tasks/tests/prepare_fixtures.py >> "$GITHUB_OUTPUT"
+          else
+            python -I tasks/tests/prepare_fixtures.py >> "$GITHUB_OUTPUT"
+          fi
+          {
+            printf '%s\n' 'version = 1'
+            printf '%s\n' 'allowed_environments = ["dev"]'
+            printf '%s\n' 'allowed_secrets = []'
+            printf '%s\n' 'allowed_approvals = ["persistent"]'
+            printf '%s\n' 'allow_inherit_environment = false'
+            printf '%s\n' 'max_timeout_seconds = 600'
+            printf '%s\n' 'require_ephemeral_home = true'
+          } > "$TASK_FIXTURE_ROOT/baseline.toml"
+
+      - name: Validate the good project in a spaced path
+        id: valid
+        uses: ./tasks
+        with:
+          binary-path: ${{ steps.sotto.outputs.binary-path }}
+          working-directory: ${{ runner.temp }}/sotto-tasks-fixtures/project with spaces
+          mode: validate
+
+      - name: Enforce the trusted policy on the good project
+        id: policypass
+        uses: ./tasks
+        with:
+          binary-path: ${{ steps.sotto.outputs.binary-path }}
+          working-directory: ${{ runner.temp }}/sotto-tasks-fixtures/project with spaces
+          mode: policy
+          policy-file: ${{ runner.temp }}/sotto-tasks-fixtures/baseline.toml
+
+      - name: Expect the forbidden project to fail against the trusted policy
+        id: forbidden
+        continue-on-error: true
+        uses: ./tasks
+        with:
+          binary-path: ${{ steps.sotto.outputs.binary-path }}
+          working-directory: ${{ runner.temp }}/sotto-tasks-fixtures/forbidden
+          mode: policy
+          policy-file: ${{ runner.temp }}/sotto-tasks-fixtures/baseline.toml
+
+      - name: Expect an empty nested directory to fail closed
+        id: nested
+        continue-on-error: true
+        uses: ./tasks
+        with:
+          binary-path: ${{ steps.sotto.outputs.binary-path }}
+          working-directory: ${{ runner.temp }}/sotto-tasks-fixtures/project with spaces/nested-empty
+          mode: validate
+
+      - name: Check task outcomes, counts and marker
+        shell: bash
+        env:
+          VALID_COUNT: ${{ steps.valid.outputs.task-count }}
+          POLICY_PASS_COUNT: ${{ steps.policypass.outputs.task-count }}
+          POLICY_PASS_VIOLATIONS: ${{ steps.policypass.outputs.violation-count }}
+          FORBIDDEN_OUTCOME: ${{ steps.forbidden.outcome }}
+          FORBIDDEN_VIOLATIONS: ${{ steps.forbidden.outputs.violation-count }}
+          NESTED_OUTCOME: ${{ steps.nested.outcome }}
+          MARKER: ${{ steps.fixtures.outputs.marker }}
+          BINARY_PATH: ${{ steps.sotto.outputs.binary-path }}
+          FIXTURE_ROOT: ${{ steps.fixtures.outputs.root }}
+          CHECKOUT_ROOT: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          test "$VALID_COUNT" = "1"
+          test "$POLICY_PASS_COUNT" = "1"
+          test "$POLICY_PASS_VIOLATIONS" = "0"
+          test "$FORBIDDEN_OUTCOME" = "failure"
+          test "$FORBIDDEN_VIOLATIONS" = "1"
+          test "$NESTED_OUTCOME" = "failure"
+          if [ -e "$MARKER" ]; then
+            echo "error: a declared task executable ran during declaration checking" >&2
+            exit 1
+          fi
+          # The runner exposes each step's summary only during that step, so a
+          # later step cannot read the forbidden step's summary file. Re-run
+          # the checker directly against the same fixture with the summary and
+          # output files pointed at controlled temporary files, and expect the
+          # same trusted-policy failure.
+          SUMMARY_FILE="$FIXTURE_ROOT/summary.txt"
+          CHECK_OUTPUT_FILE="$FIXTURE_ROOT/check-output.txt"
+          : > "$SUMMARY_FILE"
+          : > "$CHECK_OUTPUT_FILE"
+          if command -v python3 >/dev/null 2>&1; then
+            CHECK_PYTHON=python3
+          else
+            CHECK_PYTHON=python
+          fi
+          set +e
+          SOTTO_BINARY_PATH="$BINARY_PATH" \
+          SOTTO_TASK_WORKING_DIRECTORY="$FIXTURE_ROOT/forbidden" \
+          SOTTO_TASK_MODE=policy \
+          SOTTO_TASK_POLICY_FILE="$FIXTURE_ROOT/baseline.toml" \
+          SOTTO_CHECKOUT_ROOT="$CHECKOUT_ROOT" \
+          GITHUB_STEP_SUMMARY="$SUMMARY_FILE" \
+          GITHUB_OUTPUT="$CHECK_OUTPUT_FILE" \
+            "$CHECK_PYTHON" -I tasks/check_tasks.py
+          CHECK_EXIT=$?
+          set -e
+          test "$CHECK_EXIT" -ne 0
+          grep -q '^violation-count=1$' "$CHECK_OUTPUT_FILE"
+          grep -q 'allowed_environments' "$SUMMARY_FILE"
+          if grep -q 'marker-task-forbidden-canary' "$SUMMARY_FILE"; then
+            echo "error: a task name reached the step summary" >&2
+            exit 1
+          fi
+          if grep -q 'Forbidden canary description' "$SUMMARY_FILE"; then
+            echo "error: a task description reached the step summary" >&2
+            exit 1
+          fi

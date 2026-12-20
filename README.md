@@ -147,6 +147,134 @@ If you need to invoke the installed binary by its absolute path (for example, wh
 
 Ordinary consumers can continue using `sotto` through PATH in subsequent steps, as the action adds the binary to PATH automatically. The `binary-path` output is primarily useful for testing, debugging, or when you need precise control over which binary is invoked.
 
+## Checking tasks
+
+The repository also ships a companion action under `tasks/` that validates Sotto task
+declarations on a pull request. It runs Setup first, then checks the declarations without
+credentials, without a vault and without running any declared task. A reviewer can therefore
+see that a task file is well formed before a trusted job ever executes it.
+
+The companion needs Python 3.11 or newer on the runner, using only the standard library.
+GitHub-hosted Ubuntu, macOS and Windows runners provide Python. Self-hosted runners must
+install it themselves.
+
+Run Sotto Setup first and pass its absolute `binary-path` output to the companion. The
+examples below use the next compatible Action release provisionally numbered v1.2.0. That
+ref exists only after this change is merged and released, so pin the reviewed commit that
+contains the `tasks/` directory until then.
+
+### Validate declarations on a pull request
+
+```yaml
+name: Check Sotto tasks
+on: pull_request
+permissions:
+  contents: read
+
+jobs:
+  tasks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - id: sotto
+        uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+        with:
+          sotto-version: v0.15.0
+      - uses: getsotto/sotto-action/tasks@v1.2.0 # Sotto Tasks, provisional v1.2.0
+        with:
+          binary-path: ${{ steps.sotto.outputs.binary-path }}
+```
+
+Validation needs no `SOTTO_TOKEN`, no `SOTTO_SERVER` and no installed task executable. It
+checks the project file and task file directly in the selected directory, so CLI discovery
+cannot silently select a parent project in a monorepo. Set `working-directory` to the
+subdirectory that contains both files when the project is not at the repository root.
+
+### Enforce a trusted policy on a pull request
+
+Validation alone allows any well formed task. To stop a task requesting a disallowed
+environment or secret, enforce a policy that the pull request cannot relax. The policy file
+must be a regular file outside the proposed checkout. Retrieve it from a protected base SHA
+into runner temporary storage, and protect the workflow and the retrieval step separately
+through review controls on the protected branch.
+
+The following job reads `sotto.policy.toml` from the base commit of the pull request and
+passes that copy under `runner.temp`. The checkout of the proposed code stays separate, so
+relaxing an in-tree policy in the same pull request cannot weaken the result.
+
+```yaml
+name: Check Sotto tasks
+on: pull_request
+permissions:
+  contents: read
+
+jobs:
+  task-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: trusted-base
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+          path: proposed
+      - name: Copy the trusted policy into runner temporary storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp "trusted-base/sotto.policy.toml" "$RUNNER_TEMP/sotto.policy.toml"
+      - id: sotto
+        uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+        with:
+          sotto-version: v0.15.0
+      - uses: getsotto/sotto-action/tasks@v1.2.0 # Sotto Tasks, provisional v1.2.0
+        with:
+          binary-path: ${{ steps.sotto.outputs.binary-path }}
+          working-directory: proposed
+          mode: policy
+          policy-file: ${{ runner.temp }}/sotto.policy.toml
+```
+
+In the example above the proposed checkout is `proposed/`, so `working-directory` names that
+prefix. A relative `working-directory` resolves against the workspace root. Keep the trusted
+policy outside the proposed project directory in all cases. The companion rejects a policy
+inside the selected project directory, and also inside the workspace root when the project
+sits directly under it.
+
+Policy mode never falls back to validation. A missing policy, a policy inside the proposed
+checkout, a symlinked policy, a malformed report or any CLI failure fails the job. The step
+summary shows only the violation count and the recognised rule identifiers. Task names,
+descriptions, arguments and raw reports never reach the summary, the outputs or the log.
+
+One interaction is worth knowing before you rely on the check. The CLI loads a project
+policy from the selected directory while validating and listing, so a malformed or strict
+in-tree `sotto.policy.toml` can fail those commands even when the trusted baseline passes.
+The trusted policy still runs first and decides the policy outcome, and a relaxed in-tree
+policy cannot hide a trusted violation. Treat an in-tree policy failure as a real failure to
+fix in the pull request, not as a reason to weaken the trusted baseline.
+
+### Tasks inputs and outputs
+
+| Input | Required | Description |
+| --- | --- | --- |
+| `binary-path` | Yes | Absolute path from Sotto Setup. Run Setup first. |
+| `working-directory` | No | Directory holding `sotto.toml` and `sotto.tasks.toml`, relative to the repository root. Defaults to `.`. |
+| `mode` | No | `validate` by default, or `policy` to enforce `policy-file`. Unknown values are rejected. |
+| `policy-file` | In policy mode | Absolute path to a regular policy file outside the proposed checkout. Rejected in validate mode. |
+
+| Output | Description |
+| --- | --- |
+| `task-count` | Number of declared tasks, written only after validation and listing agree. |
+| `violation-count` | Number of trusted policy violations, written only after a valid policy evaluation. |
+
+The companion requires Sotto CLI v0.15.0 or a qualified newer stable version. Older,
+partial and prerelease versions are rejected before any declaration is checked.
+
 ## Pinning the action
 
 Choose the action ref independently of the CLI version.
