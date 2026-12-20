@@ -17,7 +17,7 @@ on:
   workflow_call:
 
 env:
-  SOTTO_TEST_VERSION: v0.5.0
+  SOTTO_TEST_VERSION: v0.15.0
 
 jobs:
   check-action-pin-comments:
