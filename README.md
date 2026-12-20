@@ -15,7 +15,7 @@ values. Secret use stays entirely under your workflow's control via `sotto run -
 
 ## Quick start
 
-Install the merged v1.1 implementation by its full commit SHA:
+Install [Sotto Setup v1.1.0](https://github.com/getsotto/sotto-action/releases/tag/v1.1.0) in your workflow:
 
 ```yaml
 name: CI
@@ -30,7 +30,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - name: Install Sotto
-        uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+        uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
           sotto-version: v0.4.0
 
@@ -55,13 +55,10 @@ release can never silently change your CI's behaviour.
 
 ### Outputs
 
-The inputs and outputs below describe the merged v1.1 implementation used in these examples. A
-mutable ref such as `@v1` may point to an older action until the release workflow moves it.
-
 Give the step an `id` to use the resolved installation details in later steps:
 
 ```yaml
-- uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+- uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
   id: sotto
   with:
     sotto-version: v0.4.0
@@ -80,7 +77,7 @@ Give the step an `id` to use the resolved installation details in later steps:
 If you need to invoke the installed binary by its absolute path (for example, when testing a specific installation or when PATH is not available), use the `binary-path` output through an environment variable:
 
 ```yaml
-- uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+- uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
   id: sotto
   with:
     sotto-version: v0.4.0
@@ -104,38 +101,23 @@ Ordinary consumers can continue using `sotto` through PATH in subsequent steps, 
 
 ## Pinning the action
 
-The action ref and the CLI release are independent. The available ref styles are:
+Choose the action ref independently of the CLI version.
 
-- `@v1` is a mutable major tag. Check its target before use because a major tag can lag the
-  implementation documented here.
-- `@vX.Y.Z` selects an exact numbered action release once that tag has been published.
-- `@<40-character commit SHA>` provides the strongest workflow pinning and cannot move when a tag
-  changes.
+- `@v1` is a mutable major tag that tracks compatible releases.
+- `@v1.1.0` selects the published Sotto Setup v1.1.0 release.
+- A reviewed full commit SHA pins the exact code even if a tag moves.
 
-The examples use the full SHA `543d1af56ac81d1f1511d88c3d269106e8513a28`, which is the merged v1.1
-implementation. For the strongest supply-chain guarantee, use a reviewed full SHA for the action
-and an exact `sotto-version` for the CLI:
+To pin the commit behind v1.1.0, use the following step.
 
 ```yaml
-- uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+- uses: getsotto/sotto-action@e54f962ac722614a38ccf4c2e84bdc14d0c8d8dd # v1.1.0
   with:
     sotto-version: v0.4.0
 ```
 
-To inspect the current action commit before pinning, resolve it explicitly and fail if GitHub
-returns no ref:
-
-```sh
-action_sha="$(git ls-remote https://github.com/getsotto/sotto-action.git refs/heads/main | awk 'NF { print $1; exit }')"
-test -n "$action_sha" || { echo "error: could not resolve the action commit" >&2; exit 1; }
-printf '%s\n' "$action_sha"
-```
-
-Review the resolved commit before copying it into a workflow. Do not use a short SHA.
-
 ## Security model
 
-The merged v1.1 implementation is deliberately small and fails closed:
+Sotto Setup v1.1.0 fails closed during installation.
 
 - It rejects missing, floating, partial, or prerelease CLI versions before downloading anything.
 - It downloads the selected archive, its checksum manifest, and their Sigstore bundles.
@@ -213,7 +195,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
           sotto-version: v0.4.0
       - run: sotto --version
@@ -227,7 +209,7 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
           sotto-version: v0.4.0
       - name: Run a command with Sotto
@@ -261,7 +243,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: getsotto/sotto-action@543d1af56ac81d1f1511d88c3d269106e8513a28 # merged v1.1 implementation
+      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
           sotto-version: ${{ inputs.sotto-version }}
       - run: sotto run -- npm test
