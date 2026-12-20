@@ -883,6 +883,9 @@ jobs:
           FORBIDDEN_VIOLATIONS: ${{ steps.forbidden.outputs.violation-count }}
           NESTED_OUTCOME: ${{ steps.nested.outcome }}
           MARKER: ${{ steps.fixtures.outputs.marker }}
+          BINARY_PATH: ${{ steps.sotto.outputs.binary-path }}
+          FIXTURE_ROOT: ${{ steps.fixtures.outputs.root }}
+          CHECKOUT_ROOT: ${{ github.workspace }}
         run: |
           set -euo pipefail
           test "$VALID_COUNT" = "1"
@@ -895,12 +898,39 @@ jobs:
             echo "error: a declared task executable ran during declaration checking" >&2
             exit 1
           fi
-          grep -q 'allowed_environments' "$GITHUB_STEP_SUMMARY"
-          if grep -q 'marker-task-forbidden-canary' "$GITHUB_STEP_SUMMARY"; then
+          # The runner exposes each step's summary only during that step, so a
+          # later step cannot read the forbidden step's summary file. Re-run
+          # the checker directly against the same fixture with the summary and
+          # output files pointed at controlled temporary files, and expect the
+          # same trusted-policy failure.
+          SUMMARY_FILE="$FIXTURE_ROOT/summary.txt"
+          CHECK_OUTPUT_FILE="$FIXTURE_ROOT/check-output.txt"
+          : > "$SUMMARY_FILE"
+          : > "$CHECK_OUTPUT_FILE"
+          if command -v python3 >/dev/null 2>&1; then
+            CHECK_PYTHON=python3
+          else
+            CHECK_PYTHON=python
+          fi
+          set +e
+          SOTTO_BINARY_PATH="$BINARY_PATH" \
+          SOTTO_TASK_WORKING_DIRECTORY="$FIXTURE_ROOT/forbidden" \
+          SOTTO_TASK_MODE=policy \
+          SOTTO_TASK_POLICY_FILE="$FIXTURE_ROOT/baseline.toml" \
+          SOTTO_CHECKOUT_ROOT="$CHECKOUT_ROOT" \
+          GITHUB_STEP_SUMMARY="$SUMMARY_FILE" \
+          GITHUB_OUTPUT="$CHECK_OUTPUT_FILE" \
+            "$CHECK_PYTHON" -I tasks/check_tasks.py
+          CHECK_EXIT=$?
+          set -e
+          test "$CHECK_EXIT" -ne 0
+          grep -q '^violation-count=1$' "$CHECK_OUTPUT_FILE"
+          grep -q 'allowed_environments' "$SUMMARY_FILE"
+          if grep -q 'marker-task-forbidden-canary' "$SUMMARY_FILE"; then
             echo "error: a task name reached the step summary" >&2
             exit 1
           fi
-          if grep -q 'Forbidden canary description' "$GITHUB_STEP_SUMMARY"; then
+          if grep -q 'Forbidden canary description' "$SUMMARY_FILE"; then
             echo "error: a task description reached the step summary" >&2
             exit 1
           fi
