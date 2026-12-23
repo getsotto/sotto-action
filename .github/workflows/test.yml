@@ -964,10 +964,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - required: PRESENT
+          - scenario: complete
             outcome: success
             count: '0'
-          - required: MISSING
+          - scenario: incomplete
             outcome: failure
             count: '1'
     steps:
@@ -980,13 +980,14 @@ jobs:
         id: fixture
         shell: bash
         env:
-          REQUIRED: ${{ matrix.required }}
+          SCENARIO: ${{ matrix.scenario }}
         run: |
-          printf '%s=template-canary\n' "$REQUIRED" > 'deployment template.env'
           config="$RUNNER_TEMP/fixture.env"
-          python3 -I check/tests/fixture.py "$config" </dev/null >/dev/null 2>&1 &
+          python3 -I check/tests/fixture.py "$config" "$SCENARIO" </dev/null >/dev/null 2>&1 &
           for _ in {1..50}; do
             if grep -qs '^SOTTO_TOKEN=' "$config"; then
+              token="$(sed -n 's/^SOTTO_TOKEN=//p' "$config")"
+              echo "::add-mask::$token"
               cat "$config" >> "$GITHUB_OUTPUT"
               exit 0
             fi

@@ -1,4 +1,4 @@
-"""Serve the synthetic snapshot with python3 -I fixture.py <env-file>.
+"""Serve the synthetic snapshot with python3 -I fixture.py <env-file> <scenario>.
 
 To regenerate snapshot.json, copy the imports for b64encode, assemble_token,
 vault and wrap, plus the fixture helpers through Fixture.snapshot, from Sotto's
@@ -43,7 +43,9 @@ class FixtureServer(ThreadingHTTPServer):
         pass
 
 
-def main(env_file):
+def main(env_file, scenario):
+    required = {"complete": "PRESENT", "incomplete": "MISSING"}[scenario]
+    Path("deployment template.env").write_text(f"{required}=template-canary\n", encoding="utf-8")
     snapshot = Path(__file__).with_name("snapshot.json").read_bytes()
     with FixtureServer(("127.0.0.1", 0), Handler) as server:
         server.snapshot = snapshot
@@ -58,6 +60,6 @@ def main(env_file):
 
 if __name__ == "__main__":
     try:
-        main(sys.argv[1])
+        main(sys.argv[1], sys.argv[2])
     except KeyboardInterrupt:
         pass
