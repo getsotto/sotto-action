@@ -27,3 +27,30 @@ and git ancestry are checked before any run moves `v1`.
 Rerunning the same version is safe when its exact tag already points to the workflow commit. Never
 move an exact release tag or move `v1` manually. If a published release needs a fix, merge the fix
 and release a higher patch version.
+
+## Updating the tested CLI
+
+The CLI has its own release cycle. `SOTTO_TEST_VERSION` in
+[the test workflow](.github/workflows/test.yml) selects the exact CLI used by the
+positive matrix and its version assertions. Changing it leaves the Action tags and
+existing consumers' pins untouched.
+
+[Published CLI drift](.github/workflows/cli-drift.yml) runs on Mondays at 08:37 UTC
+and on manual dispatch. Run `python3 -I scripts/check_cli_drift.py` locally with
+an authenticated GitHub CLI to see the same report. Only offline fixtures run in
+the normal test workflow.
+
+1. If evidence is unavailable (exit 2), check GitHub API access and the published
+   stable release. A tag alone is insufficient. Expect five archives covering
+   Linux and macOS on x86_64 and ARM64, plus Windows x86_64, along with
+   `SHA256SUMS` and a `.sigstore.json` bundle for each of those six files.
+   Other assets are allowed. The check inspects metadata. The installers verify
+   signatures and checksums.
+2. If pins differ (exit 1), review the linked release and the listed files.
+   Check companion compatibility before proposing changes to the matrix and
+   README `sotto-version` examples. In particular, `check/` requires an exact CLI
+   version. Qualify a new version and update its guard and tests before recommending
+   it for deployments. The workflow never pushes changes or upgrades consumers.
+3. Run the test workflow on the PR and check installation on every target, the
+   version reported through both PATH and `binary-path`, and all output assertions.
+   Confirm the companion tests pass before cutting an Action release with the new pin.

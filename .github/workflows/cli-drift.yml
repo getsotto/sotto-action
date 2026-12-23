@@ -1,0 +1,22 @@
+name: Published CLI drift
+
+on:
+  schedule:
+    - cron: '37 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Compare published CLI assets and repository pins
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I scripts/check_cli_drift.py
