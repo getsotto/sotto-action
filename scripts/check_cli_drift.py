@@ -44,12 +44,12 @@ def check_pins(text, path, key, tag):
     in_env = False
     for number, line in enumerate(text.splitlines(), 1):
         if line and not line[0].isspace() and not line.startswith("#"):
-            in_env = line.rstrip() == "env:"
+            in_env = bool(re.fullmatch(r"""(['"]?)env\1\s*:(?:\s+#.*)?\s*""", line))
         if path == WORKFLOW and not in_env:
             continue
-        match = re.fullmatch(rf"\s*{key}:\s*(.*)", line)
+        match = re.fullmatch(rf"""\s*(['"]?){key}\1\s*:\s*(.*)""", line)
         if match:
-            pins.append((number, match[1].strip()))
+            pins.append((number, match[2].strip()))
 
     if not pins or (path == WORKFLOW and len(pins) != 1):
         return [f"- `{path}` — check the `{key}` declaration."]

@@ -69,8 +69,8 @@ class CliDriftTests(unittest.TestCase):
         )
 
         self.assertEqual(status, 1, markdown)
-        self.assertIn(".github/workflows/test.yml", markdown)
-        self.assertIn("README.md", markdown)
+        self.assertIn("`.github/workflows/test.yml:2`", markdown)
+        self.assertIn("`README.md:3`", markdown)
         self.assertIn("https://github.com/getsotto/sotto/releases/tag/v0.17.0", markdown)
 
     def test_missing_bundle_is_unavailable_without_a_stale_pin_warning(self):
@@ -117,8 +117,21 @@ class CliDriftTests(unittest.TestCase):
         status, markdown = CHECKER.evaluate(make_release(), WORKFLOW, readme)
 
         self.assertEqual(status, 1, markdown)
-        self.assertIn("README.md", markdown)
+        self.assertIn("`README.md:2`", markdown)
         self.assertIn("v0.15.0", markdown)
+
+    def test_commented_env_heading_keeps_the_shared_pin(self):
+        workflow = WORKFLOW.replace("env:", "env: # shared CLI version")
+        status, markdown = CHECKER.evaluate(make_release(), workflow, README)
+        self.assertEqual(status, 0, markdown)
+
+    def test_stale_quoted_input_among_matching_examples(self):
+        for quote in ("'", '"'):
+            with self.subTest(quote=quote):
+                readme = README + f"    {quote}sotto-version{quote}: v0.15.0\n"
+                status, markdown = CHECKER.evaluate(make_release(), WORKFLOW, readme)
+                self.assertEqual(status, 1, markdown)
+                self.assertIn("`README.md:4`", markdown)
 
     def test_quoted_pins_and_comments(self):
         workflow = WORKFLOW.replace("v0.16.0", "'v0.16.0' # stable")
