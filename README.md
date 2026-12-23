@@ -17,7 +17,7 @@ values. Secret use stays entirely under your workflow's control via `sotto run -
 
 ### Check installation on pull requests
 
-This workflow uses [Sotto Setup v1.1.0](https://github.com/getsotto/sotto-action/releases/tag/v1.1.0)
+This workflow uses [Sotto Setup v1.2.0](https://github.com/getsotto/sotto-action/releases/tag/v1.2.0)
 to install the CLI and print its version. It needs no Sotto credentials, so it also works for fork and
 Dependabot pull requests where GitHub normally withholds repository secrets.
 
@@ -31,7 +31,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+      - uses: getsotto/sotto-action@v1.2.0 # Sotto Setup v1.2.0
         with:
           sotto-version: v0.16.0
       - run: sotto --version
@@ -71,7 +71,7 @@ jobs:
         with:
           persist-credentials: false
       - run: npm ci
-      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+      - uses: getsotto/sotto-action@v1.2.0 # Sotto Setup v1.2.0
         with:
           sotto-version: v0.16.0
       - name: Run tests with Sotto
@@ -106,7 +106,7 @@ revoke the old token by ID. See [machine tokens and CI](https://github.com/getso
 Give the step an `id` to use the resolved installation details in later steps:
 
 ```yaml
-- uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+- uses: getsotto/sotto-action@v1.2.0 # Sotto Setup v1.2.0
   id: sotto
   with:
     sotto-version: v0.16.0
@@ -125,7 +125,7 @@ Give the step an `id` to use the resolved installation details in later steps:
 If you need to invoke the installed binary by its absolute path (for example, when testing a specific installation or when PATH is not available), use the `binary-path` output through an environment variable:
 
 ```yaml
-- uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+- uses: getsotto/sotto-action@v1.2.0 # Sotto Setup v1.2.0
   id: sotto
   with:
     sotto-version: v0.16.0
@@ -154,8 +154,6 @@ name is missing. The template must be a file inside the checkout. The CLI reads 
 dotenv keys and ignores the assigned values. A blank assignment still requires a name.
 This check cannot tell whether a stored value is valid or fresh.
 
-This example uses the provisional Action ref `v1.2.0`. Until that release includes
-`check/`, replace both Action refs with the reviewed commit containing this directory.
 Use exactly [Sotto CLI v0.16.0](https://github.com/getsotto/sotto/releases/tag/v0.16.0)
 and Python 3.11 or newer. The checker rejects other CLI versions before sending credentials.
 
@@ -210,10 +208,7 @@ The companion needs Python 3.11 or newer on the runner, using only the standard 
 GitHub-hosted Ubuntu, macOS and Windows runners provide Python. Self-hosted runners must
 install it themselves.
 
-Run Sotto Setup first and pass its absolute `binary-path` output to the companion. The
-examples below use the next compatible Action release provisionally numbered v1.2.0. That
-ref exists only after this change is merged and released, so pin the reviewed commit that
-contains the `tasks/` directory until then.
+Run Sotto Setup first and pass its absolute `binary-path` output to the companion.
 
 ### Validate declarations on a pull request
 
@@ -231,10 +226,10 @@ jobs:
         with:
           persist-credentials: false
       - id: sotto
-        uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+        uses: getsotto/sotto-action@v1.2.0 # Sotto Setup v1.2.0
         with:
           sotto-version: v0.16.0
-      - uses: getsotto/sotto-action/tasks@v1.2.0 # Sotto Tasks, provisional v1.2.0
+      - uses: getsotto/sotto-action/tasks@v1.2.0 # Sotto Tasks v1.2.0
         with:
           binary-path: ${{ steps.sotto.outputs.binary-path }}
 ```
@@ -281,10 +276,10 @@ jobs:
           set -euo pipefail
           cp "trusted-base/sotto.policy.toml" "$RUNNER_TEMP/sotto.policy.toml"
       - id: sotto
-        uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+        uses: getsotto/sotto-action@v1.2.0 # Sotto Setup v1.2.0
         with:
           sotto-version: v0.16.0
-      - uses: getsotto/sotto-action/tasks@v1.2.0 # Sotto Tasks, provisional v1.2.0
+      - uses: getsotto/sotto-action/tasks@v1.2.0 # Sotto Tasks v1.2.0
         with:
           binary-path: ${{ steps.sotto.outputs.binary-path }}
           working-directory: proposed
@@ -332,20 +327,20 @@ partial and prerelease versions are rejected before any declaration is checked.
 Choose the action ref independently of the CLI version.
 
 - `@v1` is a mutable major tag that tracks compatible releases.
-- `@v1.1.0` selects the published Sotto Setup v1.1.0 release.
+- `@v1.2.0` selects the published Sotto Setup v1.2.0 release.
 - A reviewed full commit SHA pins the exact code even if a tag moves.
 
-To pin the commit behind v1.1.0, use the following step.
+To pin the commit behind v1.2.0, use the following step.
 
 ```yaml
-- uses: getsotto/sotto-action@e54f962ac722614a38ccf4c2e84bdc14d0c8d8dd # v1.1.0
+- uses: getsotto/sotto-action@1a47b594c904fb636519939a86ae5591e9cb4739 # v1.2.0
   with:
     sotto-version: v0.16.0
 ```
 
 ## Security model
 
-Sotto Setup v1.1.0 fails closed during installation.
+Sotto Setup v1.2.0 fails closed during installation.
 
 - It rejects missing, floating, partial, or prerelease CLI versions before downloading anything.
 - It downloads the selected archive, its checksum manifest, and their Sigstore bundles.
@@ -427,7 +422,7 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+      - uses: getsotto/sotto-action@v1.2.0 # Sotto Setup v1.2.0
         with:
           sotto-version: v0.16.0
       - run: sotto --version
@@ -445,7 +440,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
+      - uses: getsotto/sotto-action@v1.2.0 # Sotto Setup v1.2.0
         with:
           sotto-version: v0.16.0
       - shell: pwsh
