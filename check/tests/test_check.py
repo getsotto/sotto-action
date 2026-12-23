@@ -241,6 +241,19 @@ class CheckTests(unittest.TestCase):
         self.assertEqual(result, 1)
         self.assertEqual(calls, [])
 
+    def test_remote_http_is_refused_before_launch(self) -> None:
+        for server in ("http://example.org", "http://127.0.0.1.example.org",
+                       "http://127.0.0.1@remote.invalid", "http://remote.invalid\\@127.0.0.1"):
+            with self.subTest(server=server):
+                env = dict(self.environment, SOTTO_SERVER=server)
+                result, stdout, stderr, calls = self.invoke([
+                    completed(0, b"sotto 0.16.0\n"), completed(0, b'{"missing":[]}')
+                ], env)
+                self.assertEqual(result, 1)
+                self.assertEqual(calls, [])
+                self.assertEqual(self.output_text(), "")
+                self.assert_no_canaries(stdout, stderr)
+
     def test_old_cli_fails_before_machine_check(self) -> None:
         result, stdout, stderr, calls = self.invoke([completed(0, b"sotto 0.15.9\n")])
 

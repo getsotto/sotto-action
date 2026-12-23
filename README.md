@@ -192,7 +192,8 @@ jobs:
       - run: ./deploy.sh
 ```
 
-The token selects the environment. The check writes only `missing-count` after a
+Use HTTPS for the server URL. Only a local test service at `http://127.0.0.1:PORT`
+may use HTTP. The token selects the environment. The check writes only `missing-count` after a
 valid comparison. Zero lets the next step run. A positive count fails the step.
 A connection, authentication or report error fails without a count. Keep the
 default success condition on deployment steps. The checker discards CLI diagnostics

@@ -3,8 +3,10 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 
 def missing_count(status, data):
@@ -34,8 +36,11 @@ def main():
         if not template.is_file():
             raise ValueError
         token = os.environ["SOTTO_TOKEN"]
-        server = os.environ["SOTTO_SERVER"]
-        if not token.strip() or not server.strip():
+        server = os.environ["SOTTO_SERVER"].strip()
+        # Match the entire fixture authority to exclude userinfo and lookalike hosts.
+        loopback = re.fullmatch(r"http://127[.]0[.]0[.]1:[0-9]{1,5}/?", server)
+        url = urlsplit(server)
+        if not token.strip() or not url.hostname or (url.scheme != "https" and not loopback):
             raise ValueError
         output = os.environ["GITHUB_OUTPUT"]
     except (KeyError, OSError, RuntimeError, ValueError):
@@ -47,6 +52,9 @@ def main():
         "PATH", "HOME", "SYSTEMROOT", "USERPROFILE", "TEMP", "TMP", "TMPDIR",
         "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY", "SSL_CERT_FILE", "SSL_CERT_DIR",
     ) if k in os.environ}
+
+    if loopback:
+        env["NO_PROXY"] = "127.0.0.1"
 
     def run(*args):
         return subprocess.run(
