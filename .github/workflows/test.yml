@@ -17,7 +17,7 @@ on:
   workflow_call:
 
 env:
-  SOTTO_TEST_VERSION: v0.15.0
+  SOTTO_TEST_VERSION: v0.16.0
 
 jobs:
   check-action-pin-comments:
@@ -933,4 +933,90 @@ jobs:
           if grep -q 'Forbidden canary description' "$SUMMARY_FILE"; then
             echo "error: a task description reached the step summary" >&2
             exit 1
+          fi
+
+  deployment-contract:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, macos-latest, windows-latest]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Check CLI responses and diagnostic isolation
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            python -B check/tests/test_check.py
+          else
+            python3 -B check/tests/test_check.py
+          fi
+
+  deployment-check:
+    # Forks exercise only the stubbed contract. No job needs repository secrets.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - scenario: complete
+            outcome: success
+            count: '0'
+          - scenario: incomplete
+            outcome: failure
+            count: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./
+        id: setup
+        with:
+          sotto-version: ${{ env.SOTTO_TEST_VERSION }}
+      - name: Start disposable machine service
+        id: fixture
+        shell: bash
+        env:
+          SCENARIO: ${{ matrix.scenario }}
+        run: |
+          config="$RUNNER_TEMP/fixture.env"
+          python3 -I check/tests/fixture.py "$config" "$SCENARIO" </dev/null >/dev/null 2>&1 &
+          for _ in {1..50}; do
+            if grep -qs '^SOTTO_TOKEN=' "$config"; then
+              token="$(sed -n 's/^SOTTO_TOKEN=//p' "$config")"
+              echo "::add-mask::$token"
+              cat "$config" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 0.1
+          done
+          exit 1
+      - uses: ./check
+        id: gate
+        continue-on-error: true
+        with:
+          binary-path: ${{ steps.setup.outputs.binary-path }}
+          template: deployment template.env
+        env:
+          SOTTO_SERVER: ${{ steps.fixture.outputs.SOTTO_SERVER }}
+          SOTTO_TOKEN: ${{ steps.fixture.outputs.SOTTO_TOKEN }}
+      - name: Mark deployment
+        if: steps.gate.outcome == 'success'
+        run: touch "$RUNNER_TEMP/deployed"
+      - name: Check gate and marker
+        env:
+          ACTUAL: ${{ steps.gate.outcome }}
+          COUNT: ${{ steps.gate.outputs.missing-count }}
+          EXPECTED: ${{ matrix.outcome }}
+          MISSING: ${{ matrix.count }}
+        run: |
+          test "$ACTUAL" = "$EXPECTED"
+          test "$COUNT" = "$MISSING"
+          if [ "$EXPECTED" = success ]; then
+            test -f "$RUNNER_TEMP/deployed"
+          else
+            test ! -f "$RUNNER_TEMP/deployed"
           fi

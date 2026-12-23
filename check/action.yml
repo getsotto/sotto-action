@@ -1,0 +1,34 @@
+name: Sotto Check
+description: Check required dotenv names against a machine token's environment before deployment
+author: getsotto
+
+inputs:
+  binary-path:
+    description: Absolute path returned by Sotto Setup for CLI v0.16.0
+    required: true
+  template:
+    description: Path to a dotenv template relative to the repository root
+    required: true
+
+outputs:
+  missing-count:
+    description: Number of missing names, only available after a valid comparison
+    value: ${{ steps.unix.outputs.missing-count || steps.windows.outputs.missing-count }}
+
+runs:
+  using: composite
+  steps:
+    - id: unix
+      if: runner.os != 'Windows'
+      shell: bash
+      env:
+        SOTTO_BINARY_PATH: ${{ inputs.binary-path }}
+        SOTTO_TEMPLATE: ${{ inputs.template }}
+      run: python3 -I "$GITHUB_ACTION_PATH/check.py"
+    - id: windows
+      if: runner.os == 'Windows'
+      shell: pwsh
+      env:
+        SOTTO_BINARY_PATH: ${{ inputs.binary-path }}
+        SOTTO_TEMPLATE: ${{ inputs.template }}
+      run: '& python -I (Join-Path $env:GITHUB_ACTION_PATH "check.py")'
