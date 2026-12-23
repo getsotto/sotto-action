@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.15.0
+          sotto-version: v0.16.0
       - run: sotto --version
 ```
 
@@ -73,7 +73,7 @@ jobs:
       - run: npm ci
       - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.15.0
+          sotto-version: v0.16.0
       - name: Run tests with Sotto
         shell: bash
         env:
@@ -109,14 +109,14 @@ Give the step an `id` to use the resolved installation details in later steps:
 - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
   id: sotto
   with:
-    sotto-version: v0.15.0
+    sotto-version: v0.16.0
 
 - run: echo "installed ${{ steps.sotto.outputs.version }} for ${{ steps.sotto.outputs.target }}"
 ```
 
 | Output | Description | macOS example | Windows example |
 | --- | --- | --- | --- |
-| `version` | Selected release tag | `v0.15.0` | `v0.15.0` |
+| `version` | Selected release tag | `v0.16.0` | `v0.16.0` |
 | `target` | Resolved release target | `aarch64-apple-darwin` | `x86_64-pc-windows-msvc` |
 | `binary-path` | Absolute installed binary path | `/Users/runner/work/_temp/sotto-bin/sotto` | `D:\a\_temp\sotto-bin\sotto.exe` |
 
@@ -128,7 +128,7 @@ If you need to invoke the installed binary by its absolute path (for example, wh
 - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
   id: sotto
   with:
-    sotto-version: v0.15.0
+    sotto-version: v0.16.0
 
 - name: Verify installed binary (Bash)
   shell: bash
@@ -146,6 +146,57 @@ If you need to invoke the installed binary by its absolute path (for example, wh
 ```
 
 Ordinary consumers can continue using `sotto` through PATH in subsequent steps, as the action adds the binary to PATH automatically. The `binary-path` output is primarily useful for testing, debugging, or when you need precise control over which binary is invoked.
+
+## Check deployment requirements
+
+Use `check/` in a protected deployment job to stop before deployment if any required
+name is missing. The template must be a file inside the checkout. The CLI reads its
+dotenv keys and ignores the assigned values. A blank assignment still requires a name.
+This check cannot tell whether a stored value is valid or fresh.
+
+This example uses the provisional Action ref `v1.2.0`. Until that release includes
+`check/`, replace both Action refs with the reviewed commit containing this directory.
+Use exactly [Sotto CLI v0.16.0](https://github.com/getsotto/sotto/releases/tag/v0.16.0)
+and Python 3.11 or newer. The checker rejects other CLI versions before sending credentials.
+
+Configure the `production` environment with required reviewers, restrict deployments
+to protected `main`, and set its server variable and machine token secret. Only run
+trusted code in this job. Keep credentials off pull request workflows.
+
+```yaml
+name: Deploy
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  deploy:
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: getsotto/sotto-action@v1.2.0
+        id: setup
+        with:
+          sotto-version: v0.16.0
+      - uses: getsotto/sotto-action/check@v1.2.0
+        with:
+          binary-path: ${{ steps.setup.outputs.binary-path }}
+          template: .env.example
+        env:
+          SOTTO_SERVER: ${{ vars.SOTTO_SERVER }}
+          SOTTO_TOKEN: ${{ secrets.SOTTO_TOKEN }}
+      - run: ./deploy.sh
+```
+
+The token selects the environment. The check writes only `missing-count` after a
+valid comparison. Zero lets the next step run. A positive count fails the step.
+A connection, authentication or report error fails without a count. Keep the
+default success condition on deployment steps. The checker discards CLI diagnostics
+and never exports secret values to subsequent steps.
 
 ## Checking tasks
 
@@ -181,7 +232,7 @@ jobs:
       - id: sotto
         uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.15.0
+          sotto-version: v0.16.0
       - uses: getsotto/sotto-action/tasks@v1.2.0 # Sotto Tasks, provisional v1.2.0
         with:
           binary-path: ${{ steps.sotto.outputs.binary-path }}
@@ -231,7 +282,7 @@ jobs:
       - id: sotto
         uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.15.0
+          sotto-version: v0.16.0
       - uses: getsotto/sotto-action/tasks@v1.2.0 # Sotto Tasks, provisional v1.2.0
         with:
           binary-path: ${{ steps.sotto.outputs.binary-path }}
@@ -288,7 +339,7 @@ To pin the commit behind v1.1.0, use the following step.
 ```yaml
 - uses: getsotto/sotto-action@e54f962ac722614a38ccf4c2e84bdc14d0c8d8dd # v1.1.0
   with:
-    sotto-version: v0.15.0
+    sotto-version: v0.16.0
 ```
 
 ## Security model
@@ -377,7 +428,7 @@ jobs:
     steps:
       - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.15.0
+          sotto-version: v0.16.0
       - run: sotto --version
 ```
 
@@ -395,7 +446,7 @@ jobs:
     steps:
       - uses: getsotto/sotto-action@v1.1.0 # Sotto Setup v1.1.0
         with:
-          sotto-version: v0.15.0
+          sotto-version: v0.16.0
       - shell: pwsh
         run: sotto --version
 ```
@@ -436,7 +487,7 @@ jobs:
 ## Versioning
 
 This action is tagged independently of the `sotto` CLI's own version (`v0.1.0`, `v0.2.0`, ...).
-The action ref and `sotto-version: v0.15.0` are two unrelated version numbers. The moving major
+The action ref and `sotto-version: v0.16.0` are two unrelated version numbers. The moving major
 tag is updated only after the exact action release has passed the full test matrix and been
 published by the release workflow. Manually pushing tags bypasses the workflow and is not a
 supported release path. Maintainers should follow [RELEASING.md](RELEASING.md).
