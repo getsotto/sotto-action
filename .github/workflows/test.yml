@@ -721,6 +721,11 @@ jobs:
         if: runner.os != 'Windows'
         run: scripts/tests/test_install.sh
 
+      - name: Check the Windows installer stops at each failed check
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: scripts/tests/test_install.ps1
+
   install-and-verify:
     strategy:
       fail-fast: false
