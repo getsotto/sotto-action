@@ -714,6 +714,13 @@ jobs:
             }
           }
 
+      # The checks above call the helpers directly, so they would pass even if an installer ignored
+      # the result. These run the installers themselves. They share this job because it already
+      # covers every shell, and another macOS job would add to the runner queue.
+      - name: Check the POSIX installer stops at each failed check
+        if: runner.os != 'Windows'
+        run: scripts/tests/test_install.sh
+
   install-and-verify:
     strategy:
       fail-fast: false
