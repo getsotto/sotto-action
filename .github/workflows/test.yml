@@ -179,7 +179,12 @@ jobs:
             ln -s "$(command -v "$utility")" "$fake_bin/$utility"
           done
           sentinel="$RUNNER_TEMP/download-attempted"
-          printf '%s\n' '#!/bin/sh' 'printf "%s\\n" "download attempted" >> "$DOWNLOAD_SENTINEL"' 'exit 1' > "$fake_bin/curl"
+          # The quoted delimiter leaves $DOWNLOAD_SENTINEL for the stub to expand when it runs.
+          cat > "$fake_bin/curl" <<'STUB'
+          #!/bin/sh
+          printf '%s\n' 'download attempted' >> "$DOWNLOAD_SENTINEL"
+          exit 1
+          STUB
           chmod +x "$fake_bin/curl"
 
           github_path="$RUNNER_TEMP/github-path"
@@ -287,15 +292,16 @@ jobs:
           ln -s /usr/bin/true "$fake_bin/cosign"
 
           request_log="$RUNNER_TEMP/curl-requests"
-          printf '%s\n' \
-            '#!/bin/sh' \
-            'for url in "$@"; do' \
-            '  case "$url" in http*) printf "%s\n" "$url" >> "$CURL_REQUEST_LOG" ;;' \
-            '  esac' \
-            'done' \
-            'printf 404' \
-            'exit 22' \
-            > "$fake_bin/curl"
+          # The quoted delimiter leaves the variables for the stub to expand when it runs.
+          cat > "$fake_bin/curl" <<'STUB'
+          #!/bin/sh
+          for url in "$@"; do
+            case "$url" in http*) printf '%s\n' "$url" >> "$CURL_REQUEST_LOG" ;;
+            esac
+          done
+          printf 404
+          exit 22
+          STUB
           chmod +x "$fake_bin/curl"
 
           github_path="$RUNNER_TEMP/github-path"
