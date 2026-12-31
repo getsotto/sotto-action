@@ -82,7 +82,7 @@ contents() {
     [ ! -e "$1" ] || cat "$1"
 }
 
-# run_case NAME REJECTED_FILE DIGEST REPORTED_VERSION
+# run_case NAME REJECTED_FILE DIGEST REPORTED_VERSION [standalone]
 run_case() {
     name="$1"
     case_dir="$root/$name"
@@ -94,6 +94,11 @@ run_case() {
 
     status=0
     output="$(
+        if [ "${5:-}" = standalone ]; then
+            unset GITHUB_PATH GITHUB_OUTPUT
+        else
+            export GITHUB_PATH="$case_dir/path" GITHUB_OUTPUT="$case_dir/output"
+        fi
         PATH="$root/bin:$PATH" \
         REAL_TAR="$real_tar" \
         RELEASE_DIR="$root/release" \
@@ -105,8 +110,6 @@ run_case() {
         EXECUTION_LOG="$case_dir/executions" \
         SOTTO_VERSION=v1.2.3 \
         SOTTO_INSTALL_DIR="$install_dir" \
-        GITHUB_PATH="$case_dir/path" \
-        GITHUB_OUTPUT="$case_dir/output" \
         "$installer" 2>&1
     )" || status=$?
 
@@ -165,4 +168,10 @@ export EXECUTION_LOG="$case_dir/executions" REPORTED_VERSION=1.2.3
 expect "version through binary-path" "$("$install_dir/sotto" --version)" "sotto 1.2.3"
 expect "version through PATH" "$(PATH="$(tail -n 1 "$case_dir/path"):$PATH" sotto --version)" "sotto 1.2.3"
 
-echo "5 installer cases passed"
+run_case no-runner none "$digest" 1.2.3 standalone
+expect "exit status" "$status" 0
+expect "installed path" "$(printf '%s\n' "$output" | tail -n 1)" "installed $install_dir/sotto"
+expect "executions" "$(contents "$case_dir/executions")" --version
+[ -x "$install_dir/sotto" ] || fail "the standalone binary is not executable"
+
+echo "6 installer cases passed"

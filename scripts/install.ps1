@@ -112,10 +112,14 @@ try {
         Fail "installed binary reported '$ActualVersion', expected '$ExpectedVersion'"
     }
 
-    $InstallDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-    "version=$Version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-    "target=$Target" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
-    "binary-path=$BinaryPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+    if ($env:GITHUB_PATH) {
+        $InstallDir | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+    }
+    if ($env:GITHUB_OUTPUT) {
+        "version=$Version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+        "target=$Target" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+        "binary-path=$BinaryPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+    }
 
     Write-Host "installed $BinaryPath"
 } finally {
