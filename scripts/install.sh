@@ -109,11 +109,15 @@ expected="sotto ${version#v}"
 [ "$actual" = "$expected" ] ||
     fail "installed binary reported '$actual', expected '$expected'"
 
-printf '%s\n' "$install_dir" >>"$GITHUB_PATH"
-{
-    printf 'version=%s\n' "$version"
-    printf 'target=%s\n' "$target"
-    printf 'binary-path=%s\n' "$install_dir/sotto"
-} >>"$GITHUB_OUTPUT"
+if [ -n "${GITHUB_PATH:-}" ]; then
+    printf '%s\n' "$install_dir" >>"$GITHUB_PATH"
+fi
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+    {
+        printf 'version=%s\n' "$version"
+        printf 'target=%s\n' "$target"
+        printf 'binary-path=%s\n' "$install_dir/sotto"
+    } >>"$GITHUB_OUTPUT"
+fi
 
 say "installed $install_dir/sotto"

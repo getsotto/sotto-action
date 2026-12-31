@@ -79,7 +79,10 @@ function Read-Lines([string] $Path) {
     if (Test-Path -LiteralPath $Path) { @(Get-Content -LiteralPath $Path) -join "|" } else { "" }
 }
 
-function Invoke-Case([string] $Name, [string] $RejectedFile, [string] $ManifestDigest, [string] $ReportedVersion) {
+function Invoke-Case(
+    [string] $Name, [string] $RejectedFile, [string] $ManifestDigest, [string] $ReportedVersion,
+    [switch] $Standalone
+) {
     $Directory = Join-Path $Root $Name
     New-Item -ItemType Directory -Path $Directory | Out-Null
     $env:PATH = $FakeBin + [System.IO.Path]::PathSeparator + $OriginalPath
@@ -95,15 +98,20 @@ function Invoke-Case([string] $Name, [string] $RejectedFile, [string] $ManifestD
     $env:GITHUB_OUTPUT = Join-Path $Directory "output"
     Set-Content -Path $env:GITHUB_PATH -Value "path-sentinel"
     Set-Content -Path $env:GITHUB_OUTPUT -Value "output-sentinel"
+    if ($Standalone) {
+        $env:GITHUB_PATH = $null
+        $env:GITHUB_OUTPUT = $null
+    }
     Set-Content -Path (Join-Path $Release "SHA256SUMS") -Value "$ManifestDigest  $Asset"
 
     $Failure = ""
+    $Messages = @()
     try {
-        & $Installer
+        $Messages = @(& $Installer 6>&1)
     } catch {
         $Failure = $_.Exception.Message
     }
-    $script:Case = @{ Name = $Name; Failure = $Failure }
+    $script:Case = @{ Name = $Name; Failure = $Failure; Messages = $Messages }
 
     # An empty record would let the clean-up assertion pass without checking anything.
     $DownloadDirectory = @(Get-Content -LiteralPath $env:DOWNLOAD_LOG | Sort-Object -Unique)
@@ -159,7 +167,13 @@ try {
     $env:PATH = (Get-Content -LiteralPath $env:GITHUB_PATH)[-1] + [System.IO.Path]::PathSeparator + $env:PATH
     Assert-Equal "version through PATH" (& sotto.exe --version) "sotto 1.2.3"
 
-    Write-Host "5 installer cases passed"
+    Invoke-Case "no-runner" "none" $Digest "1.2.3" -Standalone
+    Assert-Equal "failure" $Case.Failure ""
+    $Binary = Join-Path $env:SOTTO_INSTALL_DIR "sotto.exe"
+    Assert-Equal "installed path" $Case.Messages[-1] "installed $Binary"
+    Assert-Equal "standalone version" (& $Binary --version) "sotto 1.2.3"
+
+    Write-Host "6 installer cases passed"
 } finally {
     $env:PATH = $OriginalPath
     Remove-Item -Recurse -Force $Root -ErrorAction SilentlyContinue
